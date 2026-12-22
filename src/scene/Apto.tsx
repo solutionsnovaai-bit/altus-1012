@@ -37,10 +37,10 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
     const root = scene.clone(true); const itens: Record<string, THREE.Object3D> = {}; const mats: Record<string, MatLuz> = {}; const sofa: MatLuz[] = []; const livres: Record<string, { value: number }> = {};
     root.traverse((o) => { if (o.name.startsWith('m_') && !(o as any).isMaterial && !o.parent?.name.startsWith('m_')) itens[o.name.slice(2)] = o; });
     root.traverse((o) => {
-      const h = o as THREE.Mesh; if (!h.isMesh) return; h.raycast = () => {};
-      let g: THREE.Object3D | null = h; while (g && !g.name.startsWith('m_') && g !== root) g = g.parent;
-      const id = g && g.name.startsWith('m_') ? g.name.slice(2) : null;
+      const h = o as THREE.Mesh; if (!h.isMesh) return;
+      let id: string | null = null; for (let g: THREE.Object3D | null = h; g && g !== root; g = g.parent) if (g.name.startsWith('m_')) id = g.name.slice(2); // vale o nome do grupo, nao o das partes
       const o0 = h.material as THREE.MeshStandardMaterial, n = o0.name;
+      if (id || !/^(parede|azulejo|piso|teto|corte)/.test(n)) h.raycast = () => {}; // so a alvenaria barra o toque
       if (n === 'vidro') { h.material = matVidro(); h.renderOrder = 3; return; }
       let m: MatLuz;
       if (id?.startsWith('tapete')) m = new MatLuz(man, modo, { dia: 'tapetes_dia', noite: 'tapetes_noite', sol: 'tapetes_sol' }, 1);
@@ -51,7 +51,7 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
       vestirBase(m, o0); h.material = m; if (n === 'sofa') sofa.push(m);
     });
     const est = new THREE.Group(); for (const o of [...root.children]) if (!o.name.startsWith('m_')) est.add(o);
-    for (const id in itens) { const o = itens[id], q = itemById[id]; if (q) { o.position.x -= q.x - CX; o.position.z -= q.y - CY; } o.removeFromParent(); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); (o as any).caixa = b; const s = b.getSize(new THREE.Vector3()); tamanhos[id] = [s.x, s.z]; }
+    for (const id in itens) { const o = itens[id], q = itemById[id]; if (q) { o.position.x -= q.x - CX; o.position.z -= q.y - CY; } o.removeFromParent(); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); (o as any).caixa = b; const s = b.getSize(new THREE.Vector3()); const k = id.startsWith('planta') ? 0.48 : 1; tamanhos[id] = [s.x * k, s.z * k]; }
     for (const id of FIXOS) if (itens[id]) est.add(itens[id]);
     return { est, itens, mats, sofa, livres };
   }, [scene, man, modo]);
@@ -72,7 +72,7 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
 
   return (
     <>
-      <primitive object={partes.est} />
+      <primitive object={partes.est} onPointerDown={(e: ThreeEvent<PointerEvent>) => e.stopPropagation()} onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (e.delta < 6 && !toque.movel && useApp.getState().sel) useApp.getState().set({ sel: null, aviso: null }); }} />
       {modo === 'interior' && <mesh material={ceu} raycast={() => null} renderOrder={-1}><sphereGeometry args={[40, 48, 32]} /></mesh>}
       {ITEMS.map((i) => partes.itens[i.id] && <Movel key={i.id} id={i.id} obj={partes.itens[i.id]} sombra={sombras[i.id]} livre={partes.livres[i.id]} modo={modo} />)}
       <Cotas />
@@ -115,7 +115,7 @@ function Movel({ id, obj, sombra, livre, modo }: { id: string; obj: THREE.Object
   return (
     <group ref={g}>
       <primitive object={obj} />
-      {!p.off && <mesh position={c} onPointerDown={baixar} onClick={tocar} visible={false} scale={[Math.max(s.x, 0.3), Math.max(s.y, 0.05), Math.max(s.z, 0.3)]}><boxGeometry /></mesh>}
+      {!p.off && <mesh position={c} onPointerDown={baixar} onClick={tocar} visible={false} scale={[Math.max(w, 0.3), Math.max(s.y, 0.05), Math.max(d, 0.3)]}><boxGeometry /></mesh>}
       {sel && <Anel w={Math.max(w, 0.2)} d={Math.max(d, 0.2)} />}
     </group>
   );
