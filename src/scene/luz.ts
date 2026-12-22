@@ -17,7 +17,7 @@ export function tex(url: string, o: { srgb?: boolean; rep?: number; canal?: numb
   if (o.rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / o.rep, 1 / o.rep); }
   t.channel = o.canal ?? 0; t.flipY = !o.cru; t.anisotropy = o.canal ? 1 : Math.min(8, gl?.capabilities.getMaxAnisotropy() ?? 4);
   if (o.canal) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-  const p = new Promise<void>((ok) => { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; ok(); acordar(); }; i.onerror = () => ok(); i.src = url; });
+  const p = new Promise<void>((ok) => { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; ok(); acordar(); }; i.onerror = () => ok(); i.src = `${url}?v=${__V__}`; });
   naFila.add(p); p.then(() => naFila.delete(p)); return t;
 }
 const branco = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); branco.needsUpdate = true;

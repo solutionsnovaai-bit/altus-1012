@@ -30,7 +30,7 @@ function vestirPiso(m: MatLuz, id: string) {
 }
 
 export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
-  const { scene } = useGLTF(`/luz/${modo}.glb`, false, true);
+  const { scene } = useGLTF(`/luz/${modo}.glb?v=${__V__}`, false, true);
   const { gl, invalidate } = useThree();
   const l = useApp((s) => s.l);
   const partes = useMemo(() => {

@@ -11,7 +11,7 @@ import { Interface } from './ui/Interface';
 export default function App() {
   const dentro = useApp((s) => s.dentro), noite = useApp((s) => s.noite), pronto = useApp((s) => s.pronto), set = useApp((s) => s.set);
   const [man, setMan] = useState<Manifesto | null>(null); const [liga, setLiga] = useState(false);
-  useEffect(() => { fetch('/luz/luz.json').then((r) => r.json()).then((m: Manifesto) => { setMan(m); set({ temDentro: !!m.escala.interior_arq_dia }); }); }, [set]);
+  useEffect(() => { fetch(`/luz/luz.json?v=${__V__}`).then((r) => r.json()).then((m: Manifesto) => { setMan(m); set({ temDentro: !!m.escala.interior_arq_dia }); }); }, [set]);
   return (
     <main className={`app ${noite ? 'noite' : ''} ${dentro ? 'dentro' : ''}`}>
       <Canvas flat={false} dpr={[1, 2]} frameloop={liga ? 'demand' : 'never'} camera={{ fov: 28, position: [8, 14, 11] }} onPointerMissed={() => set({ sel: null, aviso: null })}
@@ -53,4 +53,4 @@ function Fundo() {
   useEffect(() => { scene.background = new THREE.Color(dentro ? (noite ? '#101722' : '#cfe0ee') : noite ? '#0e1319' : '#3e4852'); acordar(); }, [dentro, noite, scene]);
   return null;
 }
-useGLTF.preload('/luz/maquete.glb', false, true);
+useGLTF.preload(`/luz/maquete.glb?v=${__V__}`, false, true);
