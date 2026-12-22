@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, useGLTF } from '@react-three/drei';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { useApp } from './store';
 import { Apto } from './scene/Apto';
@@ -10,25 +10,19 @@ import { Interface } from './ui/Interface';
 
 export default function App() {
   const dentro = useApp((s) => s.dentro), noite = useApp((s) => s.noite), pronto = useApp((s) => s.pronto), set = useApp((s) => s.set);
-  const [man, setMan] = useState<Manifesto | null>(null);
+  const [man, setMan] = useState<Manifesto | null>(null); const [liga, setLiga] = useState(false);
   useEffect(() => { fetch('/luz/luz.json').then((r) => r.json()).then((m: Manifesto) => { setMan(m); set({ temDentro: !!m.escala.interior_arq_dia }); }); }, [set]);
   return (
     <main className={`app ${noite ? 'noite' : ''} ${dentro ? 'dentro' : ''}`}>
-      <Canvas flat={false} dpr={[1, 2]} frameloop="demand" camera={{ fov: 28, position: [8, 14, 11] }} onPointerMissed={() => set({ sel: null, aviso: null })}
+      <Canvas flat={false} dpr={[1, 2]} frameloop={liga ? 'demand' : 'never'} camera={{ fov: 28, position: [8, 14, 11] }} onPointerMissed={() => set({ sel: null, aviso: null })}
         gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.96 }}>
         <Ligar />
         <Fundo />
         <Suspense fallback={null}>
           {man && <Apto key={dentro ? 'i' : 'm'} modo={dentro ? 'interior' : 'maquete'} man={man} />}
-          {man && <Pronto key={dentro ? 'pi' : 'pm'} />}
+          {man && <Pronto key={dentro ? 'pi' : 'pm'} ligar={setLiga} />}
         </Suspense>
         {dentro ? <CamDentro /> : <CamMaquete />}
-        <Environment resolution={128} frames={1}>
-          <color attach="background" args={['#8b949d']} />
-          <Lightformer form="rect" intensity={1.5} color="#eef4ff" scale={[14, 9, 1]} position={[0, 9, 0]} rotation={[Math.PI / 2, 0, 0]} />
-          <Lightformer form="rect" intensity={3.2} color="#fff1dc" scale={[7, 3.4, 1]} position={[3, 3.4, -9]} />
-          <Lightformer form="rect" intensity={1.4} color="#dfe9f5" scale={[4, 5, 1]} position={[-9, 3, 1]} rotation={[0, Math.PI / 2, 0]} />
-        </Environment>
       </Canvas>
       <div className={`cortina ${pronto ? 'foi' : ''}`}><span className="marca">Altus 1012</span><i /></div>
       <Interface />
@@ -40,8 +34,18 @@ function Ligar() {
   useEffect(() => { acordar(3000); const v = () => acordar(600); window.addEventListener('resize', v); return () => window.removeEventListener('resize', v); }, []);
   return null;
 }
-function Pronto() {
-  useEffect(() => { let vivo = true; const ok = () => { if (vivo) { useApp.getState().set({ pronto: true }); acordar(2500); } }; setTimeout(() => carregando().then(ok), 60); const t = setTimeout(ok, 9000); return () => { vivo = false; clearTimeout(t); }; }, []);
+/** compila os materiais em paralelo e so entao liga a cena: a tela nao congela na abertura */
+function Pronto({ ligar }: { ligar: (v: boolean) => void }) {
+  const { gl, scene, camera, setDpr, invalidate } = useThree();
+  useEffect(() => {
+    let vivo = true; ligar(false);
+    const mostrar = () => { if (!vivo) return; ligar(true); requestAnimationFrame(() => { useApp.getState().set({ pronto: true }); acordar(2500); invalidate(); }); };
+    const t = setTimeout(async () => { await Promise.race([Promise.all([carregando(), gl.compileAsync(scene, camera).catch(() => 0)]), new Promise((r) => setTimeout(r, 12000))]); mostrar(); }, 60);
+    return () => { vivo = false; clearTimeout(t); };
+  }, []); // eslint-disable-line
+  // se o aparelho nao acompanhar, baixa a resolucao aos poucos
+  const m = useRef({ n: 0, s: 0, i: 0, d: Math.min(2, window.devicePixelRatio || 1) });
+  useFrame((_, dt) => { const q = m.current; if (dt > 0.5 || document.hidden) return; q.n++; q.s += dt; if (q.n < 14) return; const md = q.s / q.n; q.n = 0; q.s = 0; if (q.i++ > 0 && md > 0.045 && q.d > 0.75) { q.d = Math.max(0.75, q.d * 0.75); setDpr(q.d); } });
   return null;
 }
 function Fundo() {

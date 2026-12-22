@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CX, CY, FIXOS, FLOORS, ITEMS, Rect, RoomId, itemById } from '../plan';
 import { useApp } from '../store';
 import { cotas, encaixar, levaJunto, meia, portaBloqueada } from '../fisica';
-import { Manifesto, Sombra, acordado, acordar, iluminar, renderOcc, tex, uNoite } from './luz';
+import { Manifesto, MatLuz, Sombra, acordado, acordar, matVidro, renderOcc, tex, uNoite } from './luz';
 
 type Modo = 'maquete' | 'interior';
 const T = '/tex/';
@@ -14,20 +14,19 @@ export const tamanhos: Record<string, [number, number]> = {};
 /** true quando o ultimo toque pegou um movel */
 export const toque = { movel: false };
 
-function vestirBase(m: THREE.MeshStandardMaterial) {
-  const n = m.name;
-  if (n.startsWith('parede') || n === 'teto') { m.normalMap = tex(T + 'pintura_n.webp', { rep: 0.55 }); m.normalScale.set(0.5, 0.5); m.roughness = 0.9; m.color.set('#f1efeb'); }
-  if (n.startsWith('azulejo')) { m.map = tex(T + 'azulejo.webp', { srgb: true, rep: 1.2 }); m.normalMap = tex(T + 'azulejo_n.webp', { rep: 1.2 }); m.roughnessMap = tex(T + 'azulejo_r.webp', { rep: 1.2 }); m.roughness = 1; m.normalScale.set(0.5, 0.5); m.color.set('#ffffff'); }
-  if (n === 'corte') { m.color.set('#4a4d52'); m.roughness = 0.85; }
-  if (n === 'madeira' || n === 'madeira_escura') { m.map = tex(T + n + '.webp', { srgb: true, rep: 0.8 }); m.color.set('#ffffff'); m.roughness = 0.55; }
-  if (['sofa', 'tecido_claro', 'tecido_cor', 'manta', 'tapete', 'tapete_b', 'abajur'].includes(n)) { const r = n.startsWith('tapete') ? 0.5 : 0.32; m.normalMap = tex(T + 'linho_n.webp', { rep: r }); m.normalScale.set(0.9, 0.9); m.roughness = 1; }
-  if (n === 'folha') m.side = THREE.DoubleSide;
-  if (n === 'aluminio') { m.metalness = 0.4; m.roughness = 0.42; }
+function vestirBase(m: MatLuz, o: THREE.MeshStandardMaterial) {
+  const n = o.name; m.name = n; m.veste({ cor: o.color, r: o.roughness, m: o.metalness }); m.side = n === 'folha' ? THREE.DoubleSide : o.side;
+  if (n.startsWith('parede') || n === 'teto') m.veste({ nor: T + 'pintura_n.webp', rep: 0.55, ns: 0.5, r: 0.9, cor: '#f1efeb' });
+  if (n.startsWith('azulejo')) m.veste({ map: T + 'azulejo.webp', nor: T + 'azulejo_n.webp', rou: T + 'azulejo_r.webp', rep: 1.2, r: 1, ns: 0.5, cor: '#ffffff' });
+  if (n === 'corte') m.veste({ cor: '#4a4d52', r: 0.9 });
+  if (n === 'madeira' || n === 'madeira_escura') m.veste({ map: T + n + '.webp', rep: 0.8, cor: '#ffffff', r: 0.55 });
+  if (['sofa', 'tecido_claro', 'tecido_cor', 'manta', 'tapete', 'tapete_b', 'abajur'].includes(n)) m.veste({ nor: T + 'linho_n.webp', rep: n.startsWith('tapete') ? 0.5 : 0.32, ns: 0.8, r: 1, bri: 0.4 });
+  if (n === 'aluminio') m.veste({ m: 0.4, r: 0.42 });
+  if (n === 'chao') m.veste({ cor: '#4a545e', r: 1, bri: 0 });
 }
-function vestirPiso(m: THREE.MeshStandardMaterial, id: string) {
-  const f = FLOORS.find((q) => q.id === id) ?? FLOORS[0]; const b = id === 'queimado' ? 'contrapiso' : id;
-  m.map = tex(T + id + '.webp', { srgb: true, rep: f.tam }); m.normalMap = tex(T + b + '_n.webp', { rep: f.tam }); m.roughnessMap = tex(T + b + '_r.webp', { rep: f.tam });
-  m.normalScale.set(f.normal, f.normal); m.roughness = f.rough; m.color.set('#ffffff'); m.needsUpdate = true;
+function vestirPiso(m: MatLuz, id: string) {
+  const f = FLOORS.find((q) => q.id === id) ?? FLOORS[0]; const b = id === 'queimado' ? 'contrapiso' : f.id;
+  m.veste({ map: T + f.id + '.webp', nor: T + b + '_n.webp', rou: T + b + '_r.webp', rep: f.tam, ns: f.normal, r: f.rough, cor: '#ffffff' });
 }
 
 export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
@@ -35,28 +34,21 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
   const { gl, invalidate } = useThree();
   const l = useApp((s) => s.l);
   const partes = useMemo(() => {
-    const root = scene.clone(true); const itens: Record<string, THREE.Object3D> = {}; const mats: Record<string, THREE.MeshStandardMaterial> = {}; const sofa: THREE.MeshStandardMaterial[] = []; const livres: Record<string, { value: number }> = {};
+    const root = scene.clone(true); const itens: Record<string, THREE.Object3D> = {}; const mats: Record<string, MatLuz> = {}; const sofa: MatLuz[] = []; const livres: Record<string, { value: number }> = {};
     root.traverse((o) => { if (o.name.startsWith('m_') && !(o as any).isMaterial && !o.parent?.name.startsWith('m_')) itens[o.name.slice(2)] = o; });
     root.traverse((o) => {
       const h = o as THREE.Mesh; if (!h.isMesh) return; h.raycast = () => {};
       let g: THREE.Object3D | null = h; while (g && !g.name.startsWith('m_') && g !== root) g = g.parent;
       const id = g && g.name.startsWith('m_') ? g.name.slice(2) : null;
-      const m = (h.material as THREE.MeshStandardMaterial).clone(); m.name = (h.material as THREE.Material).name; h.material = m; vestirBase(m);
-      if (id) {
-        const rug = id.startsWith('tapete'); const u = (livres[id] ??= { value: 0 });
-        iluminar(m, man, modo, rug ? { dia: 'tapetes_dia', noite: 'tapetes_noite', sol: 'tapetes_sol', occ: 'piso' } : { dia: '', noite: '', vert: modo, uLivre: u });
-        if (m.name === 'sofa') sofa.push(m);
-      } else if (m.name === 'vidro') {
-        m.transparent = true; m.opacity = 0.16; m.color.set('#9fb4bd'); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false; m.side = THREE.DoubleSide; m.envMapIntensity = 1.4; h.renderOrder = 3;
-      } else if (m.name === 'chao') {
-        m.color.set('#4a545e'); m.roughness = 1; m.envMapIntensity = 0; m.transparent = true; iluminar(m, man, modo, { dia: 'chao_dia', noite: 'chao_noite', brilho: 0 });
-        const a = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { a.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = 1. - smoothstep(5.2, 11.5, length(vW.xz*vec2(.82,1.)));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'chao';
-      } else {
-        const det = (h.name + (h.parent?.name ?? '')).includes('detalhes');
-        const p = m.name.startsWith('piso_') || m.name === 'soleira';
-        iluminar(m, man, modo, det ? { dia: 'det_dia', noite: 'det_noite' } : { dia: 'arq_dia', noite: 'arq_noite', sol: 'arq_sol', occ: p ? 'piso' : /^(parede_(sala|casal|filho)|azulejo)/.test(m.name) ? 'parede' : undefined });
-        mats[m.name] = m;
-      }
+      const o0 = h.material as THREE.MeshStandardMaterial, n = o0.name;
+      if (n === 'vidro') { h.material = matVidro(); h.renderOrder = 3; return; }
+      let m: MatLuz;
+      if (id?.startsWith('tapete')) m = new MatLuz(man, modo, { dia: 'tapetes_dia', noite: 'tapetes_noite', sol: 'tapetes_sol' }, 1);
+      else if (id) m = new MatLuz(man, modo, { vert: modo, uLivre: (livres[id] ??= { value: 0 }) }, 0);
+      else if (n === 'chao') m = new MatLuz(man, modo, { dia: 'chao_dia', noite: 'chao_noite' }, 0, true);
+      else if ((h.name + (h.parent?.name ?? '')).includes('detalhes')) m = new MatLuz(man, modo, { dia: 'det_dia', noite: 'det_noite' }, 0);
+      else m = mats[n] = new MatLuz(man, modo, { dia: 'arq_dia', noite: 'arq_noite', sol: 'arq_sol' }, n.startsWith('piso_') || n === 'soleira' ? 1 : /^(parede_(sala|casal|filho)|azulejo)/.test(n) ? 2 : 0);
+      vestirBase(m, o0); h.material = m; if (n === 'sofa') sofa.push(m);
     });
     const est = new THREE.Group(); for (const o of [...root.children]) if (!o.name.startsWith('m_')) est.add(o);
     for (const id in itens) { const o = itens[id], q = itemById[id]; if (q) { o.position.x -= q.x - CX; o.position.z -= q.y - CY; } o.removeFromParent(); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); (o as any).caixa = b; const s = b.getSize(new THREE.Vector3()); tamanhos[id] = [s.x, s.z]; }
@@ -67,7 +59,7 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
   const sombras = useMemo(() => { const a = tex('/luz/sombras.webp'); return Object.fromEntries(Object.keys(partes.itens).filter((i) => !i.startsWith('tapete')).map((i) => [i, new Sombra(a, man, i)])); }, [partes, man]);
   useEffect(() => () => { Object.values(sombras).forEach((s) => s.fim()); }, [sombras]);
   useEffect(() => { for (const r in l.pisos) { const m = partes.mats['piso_' + r]; if (m) vestirPiso(m, l.pisos[r as RoomId]); } acordar(); }, [l.pisos, partes]);
-  useEffect(() => { for (const r in l.paredes) { const c = l.paredes[r as RoomId]; partes.mats['parede_' + r]?.color.set(c); partes.mats['azulejo_' + r]?.color.set(c === '#f1efeb' ? '#ffffff' : c); } partes.sofa.forEach((m) => m.color.set(l.sofa)); acordar(); }, [l.paredes, l.sofa, partes]);
+  useEffect(() => { for (const r in l.paredes) { const c = l.paredes[r as RoomId]; partes.mats['parede_' + r]?.veste({ cor: c }); partes.mats['azulejo_' + r]?.veste({ cor: c === '#f1efeb' ? '#ffffff' : c }); } partes.sofa.forEach((m) => m.veste({ cor: l.sofa })); acordar(); }, [l.paredes, l.sofa, partes]);
   useEffect(() => { acordar(); }, [l.itens]);
   useEffect(() => { for (const [id, x, y] of FIXO_POS) sombras[id]?.por(x - CX, y - CY, 0, 1); acordar(1500); }, [partes, sombras]);
 

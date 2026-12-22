@@ -57,38 +57,85 @@ export class Sombra {
 }
 export function renderOcc(r: THREE.WebGLRenderer) { const a = r.getRenderTarget(), tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(rtOcc); r.render(cenaOcc, camOcc); r.setRenderTarget(a); r.toneMapping = tm; }
 
-/* ------------------------------------------------ material com a luz assada */
-export interface Opc { dia: string; noite: string; sol?: string; livre?: string; occ?: 'piso' | 'parede'; vert?: 'maquete' | 'interior'; ganho?: number; uLivre?: { value: number }; brilho?: number }
-export function iluminar(mat: THREE.MeshStandardMaterial, m: Manifesto, modo: string, o: Opc) {
-  const L = (n?: string) => (n && m.escala[`${modo}_${n}`] ? tex(`${BASE}${modo}_${n}.webp`, { srgb: true, canal: 1, cru: true }) : null);
-  const e = (n?: string) => (n ? m.escala[`${modo}_${n}`] ?? 0 : 0);
-  if (!o.vert) { mat.lightMap = L(o.dia); mat.lightMapIntensity = 1; }
-  const temN = !!e(o.noite), temS = !!e(o.sol);
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoite, uLN: { value: L(o.noite) ?? preto }, uSol: { value: L(o.sol) ?? preto }, uLv: { value: L(o.livre) ?? preto }, uOcc: { value: o.occ ? rtOcc.texture : branco }, uLivre: o.uLivre ?? { value: 0 },
-      uE: { value: new THREE.Vector4(e(o.dia), e(o.noite), e(o.sol), e(o.livre)) }, uG: { value: new THREE.Vector2(o.ganho ?? 1, o.brilho ?? 1) } });
-    const lv = o.vert === 'maquete';
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;${o.vert ? `attribute vec4 _dia, _noite${lv ? ', _livre' : ''}; varying vec3 vD, vN;uniform float uLivre;` : ''}`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;${o.vert ? (lv ? 'vD=mix(_dia.rgb*4., _livre.rgb*4.*.62, uLivre); vN=mix(_noite.rgb*4., _livre.rgb*vec3(1.,.78,.56), uLivre);' : 'vD=_dia.rgb*4.; vN=_noite.rgb*4.;') : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; ${o.vert ? 'varying vec3 vD, vN;' : ''} uniform sampler2D uLN,uSol,uLv,uOcc; uniform vec4 uE; uniform vec2 uG; uniform float uNoite,uLivre;`)
-      .replace('#include <lights_fragment_maps>', `
-        vec3 lD = ${o.vert ? 'vD' : 'texture2D(lightMap, vLightMapUv).rgb * uE.x'};
-        vec3 lN = ${o.vert ? 'vN' : temN ? 'texture2D(uLN, vLightMapUv).rgb * uE.y' : 'lD * vec3(.42,.34,.26)'};
-        float sD = ${temS ? 'texture2D(uSol, vLightMapUv).r * uE.z' : '0.'};
-        vec2 oc = vec2(1.);
-        ${o.occ === 'piso' ? `oc = texture2D(uOcc, vec2(vW.x/${W.toFixed(1)}+.5, .5-vW.z/${D.toFixed(1)})).rg;` : ''}
-        ${o.occ === 'parede' ? `oc = vec2(mix(texture2D(uOcc, vec2(vW.x/${W.toFixed(1)}+.5, .5-vW.z/${D.toFixed(1)})).r, 1., smoothstep(0.,.75,vW.y)));` : ''}
-        vec3 irr = mix(lD * oc.x + vec3(1.,.91,.78) * sD * oc.y, lN * 2.1 * oc.x, uNoite) * uG.x;
-        irradiance += irr * PI;
-        float lz = clamp(dot(irr, vec3(.3,.59,.11)) * 1.15, 0.03, 1.) * uG.y;
-        if (metalnessFactor > .8) lz = mix(.85, .4, uNoite);
-        #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-          radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * lz;
-          #ifdef USE_CLEARCOAT
-            clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ) * lz;
-          #endif
-        #endif`);
-  };
-  mat.customProgramCacheKey = () => `luz-${o.occ ?? '-'}-${temN}-${temS}-${o.vert ?? '-'}`;
-  mat.needsUpdate = true;
+/* ------------------------------------------------ material proprio, leve: a luz ja vem pronta do Blender */
+export interface Opc { dia?: string; noite?: string; sol?: string; vert?: 'maquete' | 'interior'; uLivre?: { value: number } }
+const cinza = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); cinza.needsUpdate = true;
+const VS = `
+  varying vec2 vU; varying vec3 vN, vW;
+  #ifdef VERT
+    attribute vec4 _dia, _noite; varying vec3 vD, vE; uniform float uLivre;
+    #ifdef LIVRE
+      attribute vec4 _livre;
+    #endif
+  #else
+    attribute vec2 uv1; varying vec2 vL;
+  #endif
+  void main(){
+    vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz;
+    #ifdef VERT
+      vD = _dia.rgb * 4.; vE = _noite.rgb * 4.;
+      #ifdef LIVRE
+        vD = mix(vD, _livre.rgb * 2.48, uLivre); vE = mix(vE, _livre.rgb * vec3(1.,.78,.56), uLivre);
+      #endif
+    #else
+      vL = uv1;
+    #endif
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const FS = `
+  varying vec2 vU; varying vec3 vN, vW;
+  uniform sampler2D uMap, uNor, uRou; uniform vec3 uCor; uniform float uRep, uNorS, uR, uM, uAlfa, uNoite, uBri, uTipo;
+  #ifdef VERT
+    varying vec3 vD, vE;
+  #else
+    varying vec2 vL; uniform sampler2D uLD, uLN, uSol, uOcc; uniform vec3 uE;
+  #endif
+  // estudio analitico: ceu, chao e uma janela grande; dispensa mapa de ambiente
+  vec3 amb(vec3 r, float a){
+    vec3 c = mix(vec3(.30,.28,.26), mix(vec3(.62,.66,.70), vec3(1.05,1.12,1.2), smoothstep(-.1,1.,r.y)), smoothstep(-.35-a*.5,.25+a*.5,r.y));
+    vec2 q = abs(vec2(r.x - .32, r.y - .36)) - vec2(.34,.2); float e = .03 + a * .9;
+    return c + vec3(1.,.93,.82) * 2.4 * (1.-a*.65) * smoothstep(e, -e, max(q.x,q.y)) * smoothstep(0.,.4,-r.z);
+  }
+  void main(){
+    vec3 V = normalize(cameraPosition - vW), N = normalize(vN); if (!gl_FrontFacing) N = -N;
+    vec2 u = vU * uRep; vec3 alb = texture2D(uMap, u).rgb * uCor;
+    if (uNorS > .001) {
+      vec3 n = texture2D(uNor, u).xyz * 2. - 1.; n.xy *= uNorS; vec3 dx = dFdx(vW), dy = dFdy(vW); vec2 ux = dFdx(vU), uy = dFdy(vU);
+      vec3 b1 = cross(dy, N), b2 = cross(N, dx), T = b1 * ux.x + b2 * uy.x, B = b1 * ux.y + b2 * uy.y; float d = max(dot(T,T), dot(B,B)); if (d > 0.) { d = inversesqrt(d); N = normalize(T*d*n.x + B*d*n.y + N*n.z); }
+    }
+    float ro = clamp(uR * texture2D(uRou, u).g, .04, 1.);
+    #ifdef VERT
+      vec3 irr = mix(vD, vE * 2.1, uNoite); irr *= .82 + .18 * clamp(dot(N, normalize(vN)) * 3. - 2., 0., 1.);
+    #else
+      vec3 lD = texture2D(uLD, vL).rgb * uE.x, lN = texture2D(uLN, vL).rgb * uE.y; float sD = texture2D(uSol, vL).r * uE.z; vec2 oc = vec2(1.);
+      if (uTipo > .5) { oc = texture2D(uOcc, vec2(vW.x/9.4+.5, .5-vW.z/6.2)).rg; if (uTipo > 1.5) oc = vec2(mix(oc.r, 1., smoothstep(0.,.75,vW.y))); }
+      vec3 irr = mix(lD * oc.x + vec3(1.,.91,.78) * sD * oc.y, lN * 2.1 * oc.x, uNoite);
+    #endif
+    float nv = clamp(dot(N, V), 0., 1.), lz = clamp(dot(irr, vec3(.3,.59,.11)) * 1.15, .03, 1.); if (uM > .8) lz = mix(.85, .4, uNoite);
+    vec3 f0 = mix(vec3(.04), alb, uM); vec3 F = f0 + (max(vec3(1.-ro), f0) - f0) * pow(1.-nv, 5.);
+    vec3 cor = alb * (1.-uM) * irr + amb(reflect(-V, N), ro) * F * lz * uBri;
+    float al = uAlfa;
+    #ifdef CHAO
+      al = 1. - smoothstep(5.2, 11.5, length(vW.xz * vec2(.82, 1.)));
+    #endif
+    gl_FragColor = vec4(cor, al);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+const VIDRO = `varying vec3 vN, vW; uniform float uNoite; void main(){ vec3 V=normalize(cameraPosition-vW), N=normalize(vN); float f=pow(1.-abs(dot(N,V)),4.); vec3 r=reflect(-V, dot(N,V)<0.?-N:N); float j=smoothstep(.0,.9,r.y)*.35;
+  gl_FragColor=vec4(mix(vec3(.55,.66,.72),vec3(.10,.13,.18),uNoite)+j*(1.-uNoite), .13+f*.42); }`;
+
+export class MatLuz extends THREE.ShaderMaterial {
+  constructor(m: Manifesto, modo: string, o: Opc, tipo: 0 | 1 | 2, chao = false) {
+    const e = (n?: string) => (n ? m.escala[`${modo}_${n}`] ?? 0 : 0); const L = (n?: string) => (e(n) ? tex(`${BASE}${modo}_${n}.webp`, { srgb: true, canal: 1, cru: true }) : preto);
+    const def: Record<string, string> = {}; if (o.vert) def.VERT = ''; if (o.vert === 'maquete') def.LIVRE = ''; if (chao) def.CHAO = '';
+    super({ defines: def, vertexShader: VS, fragmentShader: FS, transparent: chao, uniforms: {
+      uMap: { value: branco }, uNor: { value: cinza }, uRou: { value: branco }, uCor: { value: new THREE.Color(1, 1, 1) }, uRep: { value: 1 }, uNorS: { value: 0 }, uR: { value: 0.6 }, uM: { value: 0 }, uAlfa: { value: 1 }, uBri: { value: 1 }, uTipo: { value: tipo }, uNoite, uLivre: o.uLivre ?? { value: 0 },
+      uLD: { value: o.vert ? preto : L(o.dia) }, uLN: { value: o.vert ? preto : L(o.noite) }, uSol: { value: o.vert ? preto : L(o.sol) }, uOcc: { value: rtOcc.texture }, uE: { value: new THREE.Vector3(e(o.dia), e(o.noite), e(o.sol)) } } });
+  }
+  veste(o: { map?: string; nor?: string; rou?: string; rep?: number; cor?: THREE.ColorRepresentation; r?: number; m?: number; ns?: number; bri?: number }) {
+    const u = this.uniforms; if (o.map !== undefined) u.uMap.value = tex(o.map, { srgb: true, rep: 1 }); if (o.nor !== undefined) u.uNor.value = tex(o.nor, { rep: 1 }); if (o.rou !== undefined) u.uRou.value = o.rou ? tex(o.rou, { rep: 1 }) : branco;
+    if (o.rep) u.uRep.value = 1 / o.rep; if (o.cor !== undefined) u.uCor.value.set(o.cor); if (o.r !== undefined) u.uR.value = o.r; if (o.m !== undefined) u.uM.value = o.m; if (o.ns !== undefined) u.uNorS.value = o.ns; if (o.bri !== undefined) u.uBri.value = o.bri;
+  }
 }
+export const matVidro = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNoite }, fragmentShader: VIDRO, vertexShader: 'varying vec3 vN, vW; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }' });
