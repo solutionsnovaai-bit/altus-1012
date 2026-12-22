@@ -14,6 +14,8 @@ exec(parte('# ------------------------------------------------------------------
 exec(parte('T0 = time.time()\ndef hide', "if not PREVIEW and '--decals'"))
 for m in B.data.materials:   # metal nao tem luz difusa: assa como fosco
     m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = 0
+for o in ob:   # sem moveis na frente: tomada atras do rack nao pode sair preta
+    if o.name.startswith('m_'): o.hide_render = True
 adensar(B, .16)
 while B.data.uv_layers.get('LM'): B.data.uv_layers.remove(B.data.uv_layers['LM'])
 print('tris', len(B.data.polygons), flush=True)
