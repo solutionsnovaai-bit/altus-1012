@@ -1,117 +1,52 @@
-import React, { Suspense, useCallback, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, useEffect, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { Environment, Lightformer, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { Move, RotateCw } from 'lucide-react';
-import { StudioLighting } from './components/StudioLighting';
-import { ApartmentStructure } from './components/ApartmentStructure';
-import { FurnitureLayer } from './components/FurnitureLayer';
-import { CameraRig } from './components/CameraRig';
-import { PostEffects } from './components/PostEffects';
-import { PhotoStudio } from './components/PhotoStudio';
-import { TopBar } from './components/TopBar';
-import { ControlPanel } from './components/ControlPanel';
-import { MOVABLE_FURNITURE } from './data/catalog';
-import { useStudioStore } from './store/useStudioStore';
+import { useApp } from './store';
+import { Apto } from './scene/Apto';
+import { CamDentro, CamMaquete } from './scene/Camera';
+import { Manifesto, acordar, carregando, ligarGL, ligarLoop } from './scene/luz';
+import { Interface } from './ui/Interface';
 
 export default function App() {
-  const [panelOpen, setPanelOpen] = useState(true);
-  const viewMode = useStudioStore((s) => s.viewMode);
-  const moveMode = useStudioStore((s) => s.moveMode);
-  const selectedMovableId = useStudioStore((s) => s.selectedMovableId);
-  const rotateSelectedMovable = useStudioStore((s) => s.rotateSelectedMovable);
-  const setMoveMode = useStudioStore((s) => s.setMoveMode);
-
-  const handleCaptureScreenshot = useCallback(() => {
-    const canvas = document.querySelector('canvas');
-    if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/png');
-    const link = document.createElement('a');
-    link.download = `altus-vila-prudente-3d-${Date.now()}.png`;
-    link.href = dataUrl;
-    link.click();
-  }, []);
-
-  const selectedSpec = selectedMovableId
-    ? MOVABLE_FURNITURE.find((m) => m.id === selectedMovableId)
-    : null;
-
+  const dentro = useApp((s) => s.dentro), noite = useApp((s) => s.noite), pronto = useApp((s) => s.pronto), set = useApp((s) => s.set);
+  const [man, setMan] = useState<Manifesto | null>(null);
+  useEffect(() => { fetch('/luz/luz.json').then((r) => r.json()).then((m: Manifesto) => { setMan(m); set({ temDentro: !!m.escala.interior_arq_dia }); }); }, [set]);
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#0b0d11] select-none">
-      <TopBar
-        panelOpen={panelOpen}
-        onTogglePanel={() => setPanelOpen((o) => !o)}
-        onCaptureScreenshot={handleCaptureScreenshot}
-      />
-
-      {viewMode === '3d' ? (
-        <main className="w-full h-full">
-          <Canvas
-            shadows="soft"
-            dpr={[1, 2]}
-            camera={{ position: [8.4, 7.6, 8.8], fov: 38, near: 0.1, far: 100 }}
-            gl={{
-              antialias: true,
-              preserveDrawingBuffer: true,
-              toneMapping: THREE.AgXToneMapping,
-              toneMappingExposure: 1.05,
-              powerPreference: 'high-performance',
-            }}
-          >
-            <Suspense fallback={null}>
-              <StudioLighting />
-              <ApartmentStructure />
-              <FurnitureLayer />
-              <CameraRig />
-              <PostEffects />
-            </Suspense>
-          </Canvas>
-
-          {/* Bottom Floating Status / Move-Mode Bar */}
-          <div className="fixed bottom-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
-            {moveMode ? (
-              <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-emerald-950/90 backdrop-blur-xl border border-emerald-400/45 shadow-2xl">
-                <Move className="w-4 h-4 text-emerald-400" />
-                <div className="text-xs text-emerald-100">
-                  {selectedSpec ? (
-                    <span>
-                      <strong>{selectedSpec.name}</strong> — arraste para mover com cotas em cm
-                    </span>
-                  ) : (
-                    <span>Clique e arraste qualquer móvel no 3D</span>
-                  )}
-                </div>
-                {selectedSpec && (
-                  <button
-                    onClick={rotateSelectedMovable}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-400 text-zinc-950 text-[11px] font-semibold hover:bg-emerald-300"
-                  >
-                    <RotateCw className="w-3 h-3" />
-                    Girar 90°
-                  </button>
-                )}
-                <button
-                  onClick={() => setMoveMode(false)}
-                  className="px-2 py-1 rounded-lg bg-white/10 text-zinc-200 text-[11px] hover:bg-white/20"
-                >
-                  Sair
-                </button>
-              </div>
-            ) : (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-950/75 backdrop-blur-md border border-white/10 text-[11px] text-zinc-400">
-                <span>Arraste para girar</span>
-                <span className="text-zinc-600">•</span>
-                <span>Scroll para zoom</span>
-                <span className="text-zinc-600">•</span>
-                <span>Botão direito para mover</span>
-              </div>
-            )}
-          </div>
-        </main>
-      ) : (
-        <PhotoStudio />
-      )}
-
-      <ControlPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
-    </div>
+    <main className={`app ${noite ? 'noite' : ''} ${dentro ? 'dentro' : ''}`}>
+      <Canvas flat={false} dpr={[1, 2]} frameloop="demand" camera={{ fov: 28, position: [8, 14, 11] }} onPointerMissed={() => set({ sel: null, aviso: null })}
+        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.96 }}>
+        <Ligar />
+        <Fundo />
+        <Suspense fallback={null}>
+          {man && <Apto key={dentro ? 'i' : 'm'} modo={dentro ? 'interior' : 'maquete'} man={man} />}
+          {man && <Pronto key={dentro ? 'pi' : 'pm'} />}
+        </Suspense>
+        {dentro ? <CamDentro /> : <CamMaquete />}
+        <Environment resolution={128} frames={1}>
+          <color attach="background" args={['#8b949d']} />
+          <Lightformer form="rect" intensity={1.5} color="#eef4ff" scale={[14, 9, 1]} position={[0, 9, 0]} rotation={[Math.PI / 2, 0, 0]} />
+          <Lightformer form="rect" intensity={3.2} color="#fff1dc" scale={[7, 3.4, 1]} position={[3, 3.4, -9]} />
+          <Lightformer form="rect" intensity={1.4} color="#dfe9f5" scale={[4, 5, 1]} position={[-9, 3, 1]} rotation={[0, Math.PI / 2, 0]} />
+        </Environment>
+      </Canvas>
+      <div className={`cortina ${pronto ? 'foi' : ''}`}><span className="marca">Altus 1012</span><i /></div>
+      <Interface />
+    </main>
   );
 }
+function Ligar() {
+  const { gl, invalidate } = useThree(); ligarGL(gl); ligarLoop(() => invalidate());
+  useEffect(() => { acordar(3000); const v = () => acordar(600); window.addEventListener('resize', v); return () => window.removeEventListener('resize', v); }, []);
+  return null;
+}
+function Pronto() {
+  useEffect(() => { let vivo = true; const ok = () => { if (vivo) { useApp.getState().set({ pronto: true }); acordar(2500); } }; setTimeout(() => carregando().then(ok), 60); const t = setTimeout(ok, 9000); return () => { vivo = false; clearTimeout(t); }; }, []);
+  return null;
+}
+function Fundo() {
+  const dentro = useApp((s) => s.dentro), noite = useApp((s) => s.noite); const { scene } = useThree();
+  useEffect(() => { scene.background = new THREE.Color(dentro ? (noite ? '#101722' : '#cfe0ee') : noite ? '#0e1319' : '#3e4852'); acordar(); }, [dentro, noite, scene]);
+  return null;
+}
+useGLTF.preload('/luz/maquete.glb', false, true);
