@@ -84,7 +84,7 @@ const VS = `
   }`;
 const FS = `
   varying vec2 vU; varying vec3 vN, vW;
-  uniform sampler2D uMap, uNor, uRou; uniform vec3 uCor; uniform float uRep, uNorS, uR, uM, uAlfa, uNoite, uBri, uTipo;
+  uniform sampler2D uMap, uNor, uRou; uniform vec3 uCor; uniform float uRep, uNorS, uR, uM, uAlfa, uNoite, uBri, uTipo; uniform vec2 uGan; uniform float uFrio;
   #ifdef VERT
     varying vec3 vD, vE;
   #else
@@ -105,12 +105,14 @@ const FS = `
     }
     float ro = clamp(uR * texture2D(uRou, u).g, .04, 1.);
     #ifdef VERT
-      vec3 irr = mix(vD, vE * 2.1, uNoite); irr *= .82 + .18 * clamp(dot(N, normalize(vN)) * 3. - 2., 0., 1.);
+      vec3 irr = mix(vD * uGan.x, vE * uGan.y, uNoite); irr *= .82 + .18 * clamp(dot(N, normalize(vN)) * 3. - 2., 0., 1.);
     #else
       vec3 lD = texture2D(uLD, vL).rgb * uE.x, lN = texture2D(uLN, vL).rgb * uE.y; float sD = texture2D(uSol, vL).r * uE.z; vec2 oc = vec2(1.);
       if (uTipo > .5) { oc = texture2D(uOcc, vec2(vW.x/9.4+.5, .5-vW.z/6.2)).rg; if (uTipo > 1.5) oc = vec2(mix(oc.r, 1., smoothstep(0.,.75,vW.y))); }
-      vec3 irr = mix(lD * oc.x + vec3(1.,.91,.78) * sD * oc.y, lN * 2.1 * oc.x, uNoite);
+      vec3 irr = mix((lD * oc.x + vec3(1.,.91,.78) * sD * oc.y) * uGan.x, lN * uGan.y * oc.x, uNoite);
     #endif
+    irr = mix(irr, vec3(dot(irr, vec3(.3,.59,.11))), uNoite * uFrio);
+    if (uFrio > 0.) { float q = dot(irr, vec3(.3,.59,.11)); irr *= (1. + q * .10) / (1. + q * .55) * 1.22; }  // por dentro segura o estouro da varanda
     float nv = clamp(dot(N, V), 0., 1.), lz = clamp(dot(irr, vec3(.3,.59,.11)) * 1.15, .03, 1.); if (uM > .8) lz = mix(.85, .4, uNoite);
     vec3 f0 = mix(vec3(.04), alb, uM); vec3 F = f0 + (max(vec3(1.-ro), f0) - f0) * pow(1.-nv, 5.);
     vec3 cor = alb * (1.-uM) * irr + amb(reflect(-V, N), ro) * F * lz * uBri;
@@ -130,7 +132,7 @@ export class MatLuz extends THREE.ShaderMaterial {
     const e = (n?: string) => (n ? m.escala[`${modo}_${n}`] ?? 0 : 0); const L = (n?: string) => (e(n) ? tex(`${BASE}${modo}_${n}.webp`, { srgb: true, canal: 1, cru: true }) : preto);
     const def: Record<string, string> = {}; if (o.vert) def.VERT = ''; if (o.vert === 'maquete') def.LIVRE = ''; if (chao) def.CHAO = '';
     super({ defines: def, vertexShader: VS, fragmentShader: FS, transparent: chao, uniforms: {
-      uMap: { value: branco }, uNor: { value: cinza }, uRou: { value: branco }, uCor: { value: new THREE.Color(1, 1, 1) }, uRep: { value: 1 }, uNorS: { value: 0 }, uR: { value: 0.6 }, uM: { value: 0 }, uAlfa: { value: 1 }, uBri: { value: 1 }, uTipo: { value: tipo }, uNoite, uLivre: o.uLivre ?? { value: 0 },
+      uMap: { value: branco }, uNor: { value: cinza }, uRou: { value: branco }, uCor: { value: new THREE.Color(1, 1, 1) }, uRep: { value: 1 }, uNorS: { value: 0 }, uR: { value: 0.6 }, uM: { value: 0 }, uAlfa: { value: 1 }, uBri: { value: 1 }, uTipo: { value: tipo }, uGan: { value: modo === 'interior' ? new THREE.Vector2(1.7, 1.05) : new THREE.Vector2(1, 2.1) }, uFrio: { value: modo === 'interior' ? 0.42 : 0 }, uNoite, uLivre: o.uLivre ?? { value: 0 },
       uLD: { value: o.vert ? preto : L(o.dia) }, uLN: { value: o.vert ? preto : L(o.noite) }, uSol: { value: o.vert ? preto : L(o.sol) }, uOcc: { value: rtOcc.texture }, uE: { value: new THREE.Vector3(e(o.dia), e(o.noite), e(o.sol)) } } });
   }
   veste(o: { map?: string; nor?: string; rou?: string; rep?: number; cor?: THREE.ColorRepresentation; r?: number; m?: number; ns?: number; bri?: number }) {
@@ -139,3 +141,17 @@ export class MatLuz extends THREE.ShaderMaterial {
   }
 }
 export const matVidro = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNoite }, fragmentShader: VIDRO, vertexShader: 'varying vec3 vN, vW; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }' });
+
+/** vista da janela: ceu, nevoa e uma linha de predios bem suave */
+export const matCeu = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uNoite }, vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `varying vec3 v; uniform float uNoite; float h(float n){ return fract(sin(n*91.7)*4371.3); }
+    float predios(float a, float n, float alt, float s){ float c=floor(a*n), f=fract(a*n); return step(.04,f)*step(f,.96)*(alt*(.35+.65*h(c+s))); }
+    void main(){ vec3 d=normalize(v); float a=atan(d.x,-d.z)/6.2832+.5, y=d.y;
+      vec3 dia=mix(vec3(.90,.94,.97), vec3(.42,.63,.86), smoothstep(-.02,.75,y)), noi=mix(vec3(.16,.17,.24), vec3(.012,.022,.05), smoothstep(-.05,.5,y)); vec3 c=mix(dia,noi,uNoite);
+      for(int i=0;i<3;i++){ float k=float(i), n=74.-k*17.; float t=predios(a,n,.075+k*.022,k*37.)-.035-k*.03; float m=1.-smoothstep(t-.0015,t+.0015,y);
+        vec3 b=mix(mix(vec3(.80,.85,.89),vec3(.63,.68,.72),k*.5), mix(vec3(.10,.11,.16),vec3(.035,.045,.07),k*.5), uNoite);
+        vec2 q=vec2(a*n*7., y*230.); float l=step(.72,h(floor(q.x)*3.1+floor(q.y)*17.3+k))*step(.25,fract(q.x))*step(fract(q.x),.75)*step(.3,fract(q.y))*step(fract(q.y),.8); b+=uNoite*l*vec3(.75,.55,.30)*.8 - (1.-uNoite)*l*.035; c=mix(c,b,m); }
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` });

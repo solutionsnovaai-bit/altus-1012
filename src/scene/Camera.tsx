@@ -11,7 +11,7 @@ export function CamMaquete() {
   const c = useRef<any>(null); const { camera, size } = useThree(); const view = useApp((s) => s.view), viagem = useApp((s) => s.viagem), drag = useApp((s) => s.drag), topo = useApp((s) => s.topo);
   const a = useRef({ on: false, p: new THREE.Vector3(), t: new THREE.Vector3() }); const primeira = useRef(true), deitado = useRef(false);
   useEffect(() => {
-    const r = ROOMS.find((q) => q.id === view); const asp = size.width / size.height, pe = asp < 0.8, H = pe ? HOME_PE : HOME; const f = view === 'tudo' ? (pe ? Math.max(1, 0.53 / asp) * 1.3 : Math.max(1, 1.72 / asp)) : Math.max(1, 1.15 / asp) * (asp < 0.8 ? 0.82 : 1);
+    const r = ROOMS.find((q) => q.id === view); const asp = size.width / size.height, pe = asp < 0.8, H = pe ? HOME_PE : HOME; const f = view === 'tudo' ? (pe ? Math.max(1, 0.53 / asp) * 1.46 : Math.max(1, 1.72 / asp)) : Math.max(1, 1.15 / asp) * (asp < 0.8 ? 0.82 : 1);
     const t = r ? [r.alvo[0] - CX, r.alvo[1], r.alvo[2] - CY] : [H.alvo[0] - CX, H.alvo[1], H.alvo[2] - CY]; const o = r ? r.cam : H.cam;
     if (topo) {
       const x0 = r ? Math.min(...r.rects.map((q) => q[0])) : 0, x1 = r ? Math.max(...r.rects.map((q) => q[2])) : 8.94, y0 = r ? Math.min(...r.rects.map((q) => q[1])) : 0, y1 = r ? Math.max(...r.rects.map((q) => q[3])) : 5.8;
@@ -38,8 +38,8 @@ export function CamDentro() {
   const { camera, gl } = useThree(); const view = useApp((s) => s.view), viagem = useApp((s) => s.viagem);
   const e = useRef({ yaw: 0, pit: 0, ty: 0, tp: 0, alvo: new THREE.Vector3(), teclas: new Set<string>(), primeira: true });
   useEffect(() => {
-    const r = ROOMS.find((q) => q.id === view) ?? ROOMS[0]; const [x, y, lx, ly] = r.dentro; const s = e.current; s.alvo.set(x - CX, 1.5, y - CY); s.ty = Math.atan2(-(lx - x), -(ly - y)); s.tp = -0.12;
-    const pc = camera as THREE.PerspectiveCamera; pc.fov = gl.domElement.clientWidth < gl.domElement.clientHeight ? 78 : 64; pc.near = 0.05; pc.far = 60; pc.updateProjectionMatrix();
+    const r = ROOMS.find((q) => q.id === view) ?? ROOMS[0]; const [x, y, lx, ly] = r.dentro; const s = e.current; s.alvo.set(x - CX, 1.5, y - CY); s.ty = Math.atan2(-(lx - x), -(ly - y)); s.tp = view === 'banho' ? -0.34 : -0.19;
+    const pc = camera as THREE.PerspectiveCamera; pc.fov = gl.domElement.clientWidth < gl.domElement.clientHeight ? 82 : 68; pc.near = 0.05; pc.far = 60; pc.updateProjectionMatrix();
     if (s.primeira || camera.position.distanceTo(s.alvo) > 0.2) { camera.position.copy(s.alvo); s.yaw = s.ty; s.pit = s.tp; s.primeira = false; } acordar(1500);
   }, [view, viagem]); // eslint-disable-line
   useEffect(() => {

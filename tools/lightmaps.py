@@ -28,7 +28,13 @@ for pasta, modo in zip(sys.argv[1:], ('maquete', 'interior')):
     arq = {os.path.basename(p)[len(modo) + 1:-4]: p for p in glob.glob(f'{pasta}/{modo}_*.exr')}
     B = {k: ler(p) for k, p in arq.items()}
     # no mapa do sol o preto e sombra de verdade: a mascara vem do mapa do dia
+    B = {k: a for k, a in B.items() if not k.startswith('det')}
     I = {k: limpar(a, B[k[:-4] + '_dia'].max(2) <= 1e-5 if k.endswith('_sol') else None) for k, a in B.items()}
+    if modo == 'interior':   # some com os risquinhos escuros onde parede e teto se encontram
+        from scipy.ndimage import grey_closing
+        for k in I:
+            if k in ('arq_dia', 'arq_noite'):
+                f = np.dstack([grey_closing(I[k][..., c], size=(9, 9)) for c in range(3)]); m = (f.mean(2) > I[k].mean(2) * 1.18)[..., None]; I[k] = np.where(m, f, I[k])
     for b in ('arq', 'tapetes'):
         if b + '_sol' in I and b + '_dia' in I:
             s = (I[b + '_sol'] / SOLC).mean(2, keepdims=True); I[b + '_dia'] = np.maximum(I[b + '_dia'] - s * SOLC, 0); I[b + '_sol'] = np.repeat(s, 3, 2)

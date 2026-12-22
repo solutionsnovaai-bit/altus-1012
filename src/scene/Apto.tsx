@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CX, CY, FIXOS, FLOORS, ITEMS, Rect, RoomId, itemById } from '../plan';
 import { useApp } from '../store';
 import { cotas, encaixar, levaJunto, meia, portaBloqueada } from '../fisica';
-import { Manifesto, MatLuz, Sombra, acordado, acordar, matVidro, renderOcc, tex, uNoite } from './luz';
+import { Manifesto, MatLuz, Sombra, acordado, acordar, matCeu, matVidro, renderOcc, tex, uNoite } from './luz';
 
 type Modo = 'maquete' | 'interior';
 const T = '/tex/';
@@ -46,16 +46,17 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
       if (id?.startsWith('tapete')) m = new MatLuz(man, modo, { dia: 'tapetes_dia', noite: 'tapetes_noite', sol: 'tapetes_sol' }, 1);
       else if (id) m = new MatLuz(man, modo, { vert: modo, uLivre: (livres[id] ??= { value: 0 }) }, 0);
       else if (n === 'chao') m = new MatLuz(man, modo, { dia: 'chao_dia', noite: 'chao_noite' }, 0, true);
-      else if ((h.name + (h.parent?.name ?? '')).includes('detalhes')) m = new MatLuz(man, modo, { dia: 'det_dia', noite: 'det_noite' }, 0);
+      else if ((h.name + (h.parent?.name ?? '')).includes('detalhes')) m = new MatLuz(man, modo, { vert: 'interior' }, 0);
       else m = mats[n] = new MatLuz(man, modo, { dia: 'arq_dia', noite: 'arq_noite', sol: 'arq_sol' }, n.startsWith('piso_') || n === 'soleira' ? 1 : /^(parede_(sala|casal|filho)|azulejo)/.test(n) ? 2 : 0);
       vestirBase(m, o0); h.material = m; if (n === 'sofa') sofa.push(m);
     });
     const est = new THREE.Group(); for (const o of [...root.children]) if (!o.name.startsWith('m_')) est.add(o);
-    for (const id in itens) { const o = itens[id], q = itemById[id]; if (q) { o.position.x -= q.x - CX; o.position.z -= q.y - CY; } o.removeFromParent(); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); (o as any).caixa = b; const s = b.getSize(new THREE.Vector3()); tamanhos[id] = [s.x, s.z]; }
+    for (const id in itens) { const o = itens[id], q = itemById[id]; if (q) { o.position.x -= q.x - CX; o.position.z -= q.y - CY; } o.removeFromParent(); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); (o as any).caixa = b; const s = b.getSize(new THREE.Vector3()); tamanhos[id] = [s.x, s.z]; }
     for (const id of FIXOS) if (itens[id]) est.add(itens[id]);
     return { est, itens, mats, sofa, livres };
   }, [scene, man, modo]);
 
+  const ceu = useMemo(() => matCeu(), []);
   const sombras = useMemo(() => { const a = tex('/luz/sombras.webp'); return Object.fromEntries(Object.keys(partes.itens).filter((i) => !i.startsWith('tapete')).map((i) => [i, new Sombra(a, man, i)])); }, [partes, man]);
   useEffect(() => () => { Object.values(sombras).forEach((s) => s.fim()); }, [sombras]);
   useEffect(() => { for (const r in l.pisos) { const m = partes.mats['piso_' + r]; if (m) vestirPiso(m, l.pisos[r as RoomId]); } acordar(); }, [l.pisos, partes]);
@@ -72,6 +73,7 @@ export function Apto({ modo, man }: { modo: Modo; man: Manifesto }) {
   return (
     <>
       <primitive object={partes.est} />
+      {modo === 'interior' && <mesh material={ceu} raycast={() => null} renderOrder={-1}><sphereGeometry args={[40, 48, 32]} /></mesh>}
       {ITEMS.map((i) => partes.itens[i.id] && <Movel key={i.id} id={i.id} obj={partes.itens[i.id]} sombra={sombras[i.id]} livre={partes.livres[i.id]} modo={modo} />)}
       <Cotas />
     </>

@@ -11,9 +11,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/luz/maquete.glb" as="fetch" crossorigin />
+    <link rel="preload" href="/luz/luz.json" as="fetch" crossorigin />
+    <style>
+      body { margin: 0; background: #333c45; }
+      .espera { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 650 26px/1.3 'Hanken Grotesk', system-ui, sans-serif; letter-spacing: -0.02em; color: #f3efe8; }
+      .espera i { width: 120px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #ffe2b8, transparent) 0 / 50% 100% no-repeat rgba(255, 255, 255, 0.12); animation: corre 1.1s linear infinite; }
+      @keyframes corre { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="espera"><b>Altus 1012</b><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

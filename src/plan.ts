@@ -20,12 +20,12 @@ export interface Room {
 }
 
 export const ROOMS: Room[] = [
-  { id: 'sala', nome: 'Sala e jantar', curto: 'Sala', area: '11,6 m²', rects: [[4.82, 1.67, 7.19, 4.36], [3.78, 3.15, 5.6, 4.08], [5.52, 4.08, 8.82, 5.66]], alvo: [6.4, 0.2, 3.5], cam: [1.7, 6.6, 4.1], dentro: [7.9, 5.1, 5.2, 2.2] },
-  { id: 'cozinha', nome: 'Cozinha', curto: 'Cozinha', area: '4,1 m²', rects: [[7.28, 1.67, 8.82, 4.36]], alvo: [8.0, 0.4, 2.9], cam: [-1.7, 5.8, 2.5], dentro: [7.65, 4.6, 8.45, 1.9] },
-  { id: 'casal', nome: 'Quarto do casal', curto: 'Casal', area: '7,8 m²', rects: [[0.12, 3.18, 3.03, 5.66], [3.03, 3.18, 3.68, 4.08]], alvo: [1.6, 0.3, 4.4], cam: [2.0, 6.6, 1.9], dentro: [3.35, 3.62, 1.2, 5.0] },
-  { id: 'filho', nome: 'Quarto do filho', curto: 'Filho', area: '7,1 m²', rects: [[2.27, 0.13, 4.7, 3.05]], alvo: [3.45, 0.3, 1.5], cam: [1.9, 6.2, 2.1], dentro: [4.25, 2.75, 3.0, 0.7] },
-  { id: 'banho', nome: 'Banheiro', curto: 'Banho', area: '3,4 m²', rects: [[3.13, 4.17, 5.39, 5.66]], alvo: [4.3, 0.2, 4.95], cam: [0.7, 5.8, 1.1], dentro: [4.55, 4.35, 4.5, 5.6] },
-  { id: 'varanda', nome: 'Varanda', curto: 'Varanda', area: '5,9 m²', rects: [[4.82, 0.11, 8.82, 1.58]], alvo: [6.8, 0.3, 0.85], cam: [0.6, 5.4, 3.3], dentro: [7.7, 1.15, 5.2, 0.6] },
+  { id: 'sala', nome: 'Sala e jantar', curto: 'Sala', area: '11,6 m²', rects: [[4.82, 1.67, 7.19, 4.36], [3.78, 3.15, 5.6, 4.08], [5.52, 4.08, 8.82, 5.66]], alvo: [6.4, 0.2, 3.5], cam: [1.7, 6.6, 4.1], dentro: [6.75, 4.3, 5.75, 1.7] },
+  { id: 'cozinha', nome: 'Cozinha', curto: 'Cozinha', area: '4,1 m²', rects: [[7.28, 1.67, 8.82, 4.36]], alvo: [8.0, 0.4, 2.9], cam: [-1.7, 5.8, 2.5], dentro: [7.55, 3.75, 8.3, 1.7] },
+  { id: 'casal', nome: 'Quarto do casal', curto: 'Casal', area: '7,8 m²', rects: [[0.12, 3.18, 3.03, 5.66], [3.03, 3.18, 3.68, 4.08]], alvo: [1.6, 0.3, 4.4], cam: [2.0, 6.6, 1.9], dentro: [2.8, 3.42, 1.05, 5.1] },
+  { id: 'filho', nome: 'Quarto do filho', curto: 'Filho', area: '7,1 m²', rects: [[2.27, 0.13, 4.7, 3.05]], alvo: [3.45, 0.3, 1.5], cam: [1.9, 6.2, 2.1], dentro: [4.22, 2.8, 3.15, 0.4] },
+  { id: 'banho', nome: 'Banheiro', curto: 'Banho', area: '3,4 m²', rects: [[3.13, 4.17, 5.39, 5.66]], alvo: [4.3, 0.2, 4.95], cam: [0.7, 5.8, 1.1], dentro: [5.12, 4.42, 4.0, 5.65] },
+  { id: 'varanda', nome: 'Varanda', curto: 'Varanda', area: '5,9 m²', rects: [[4.82, 0.11, 8.82, 1.58]], alvo: [6.8, 0.3, 0.85], cam: [0.6, 5.4, 3.3], dentro: [7.95, 1.2, 5.4, 0.45] },
 ];
 
 export const HOME = { alvo: [4.75, 0.0, 3.35] as [number, number, number], cam: [6.6, 13.2, 8.8] as [number, number, number] };
